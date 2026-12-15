@@ -45,42 +45,54 @@ pub struct TrayController {
     pending_events: Arc<Mutex<VecDeque<MenuId>>>,
 }
 
+const TRAY_WHITE_PNG: &[u8] = include_bytes!("../assets/clip-tray-white-32.png");
+const TRAY_BLACK_PNG: &[u8] = include_bytes!("../assets/clip-tray-black-32.png");
+
+fn system_uses_light_taskbar() -> bool {
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+    let subkey: Vec<u16> = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+    let name: Vec<u16> = "SystemUsesLightTheme"
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+    let mut data: u32 = 0;
+    let mut size: u32 = std::mem::size_of::<u32>() as u32;
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            subkey.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_DWORD,
+            std::ptr::null_mut(),
+            (&mut data as *mut u32).cast(),
+            &mut size,
+        )
+    };
+    status == 0 && data == 1
+}
+
 fn generate_tray_icon(active: bool) -> Result<Icon, String> {
-    const SIZE: u32 = 32;
-    let mut rgba = vec![0u8; (SIZE * SIZE * 4) as usize];
+    let bytes = if system_uses_light_taskbar() {
+        TRAY_BLACK_PNG
+    } else {
+        TRAY_WHITE_PNG
+    };
+    let mut rgba = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
+        .map_err(|e| format!("Failed to decode tray icon PNG: {e}"))?
+        .to_rgba8();
 
-    let (bg_r, bg_g, bg_b) = if active { (99, 102, 241) } else { (107, 114, 128) };
-    let (fg_r, fg_g, fg_b) = (255u8, 255u8, 255u8);
-
-    for y in 0..SIZE {
-        for x in 0..SIZE {
-            let idx = ((y * SIZE + x) * 4) as usize;
-            let cx = x as f32 - 15.5;
-            let cy = y as f32 - 15.5;
-            let qx = cx.abs() - 10.5;
-            let qy = cy.abs() - 10.5;
-            let dist = qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - 4.5;
-
-            if dist <= 0.5 {
-                let alpha = ((0.5 - dist).clamp(0.0, 1.0) * 255.0) as u8;
-                let r_inner = cx.hypot(cy);
-                let is_ring = (5.0..=8.0).contains(&r_inner) && !(cx > 2.5 && cy.abs() < 3.0);
-                let is_dot = r_inner <= 2.2;
-                if is_ring || is_dot {
-                    rgba[idx] = fg_r;
-                    rgba[idx + 1] = fg_g;
-                    rgba[idx + 2] = fg_b;
-                } else {
-                    rgba[idx] = bg_r;
-                    rgba[idx + 1] = bg_g;
-                    rgba[idx + 2] = bg_b;
-                }
-                rgba[idx + 3] = alpha;
-            }
+    if !active {
+        for px in rgba.pixels_mut() {
+            px[3] = ((px[3] as u16 * 115) / 255) as u8;
         }
     }
 
-    Icon::from_rgba(rgba, SIZE, SIZE).map_err(|e| format!("Failed to build tray icon: {e}"))
+    let (width, height) = rgba.dimensions();
+    Icon::from_rgba(rgba.into_raw(), width, height)
+        .map_err(|e| format!("Failed to build tray icon: {e}"))
 }
 
 fn sync_recent_menu_items(items: &[CheckMenuItem], config: &Config) {
@@ -161,9 +173,9 @@ impl TrayController {
 
         let icon = generate_tray_icon(config.enabled || config.text_to_file_enabled)?;
         let tooltip = if config.enabled {
-            format!("ClipOxide ({})", config.format.label())
+            format!("Clip ({})", config.format.label())
         } else {
-            "ClipOxide (Paused)".to_string()
+            "Clip (Paused)".to_string()
         };
 
         let tray_icon = TrayIconBuilder::new()
@@ -263,11 +275,11 @@ impl TrayController {
             let _ = self.tray_icon.set_icon(Some(icon));
         }
         let tooltip = if config.enabled {
-            format!("ClipOxide ({})", config.format.label())
+            format!("Clip ({})", config.format.label())
         } else if config.text_to_file_enabled {
-            "ClipOxide (Text -> @file)".to_string()
+            "Clip (Text -> @file)".to_string()
         } else {
-            "ClipOxide (Paused)".to_string()
+            "Clip (Paused)".to_string()
         };
         let _ = self.tray_icon.set_tooltip(Some(tooltip));
     }

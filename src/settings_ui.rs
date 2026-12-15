@@ -285,7 +285,7 @@ pub fn open_settings_window(
         ) as HICON
     };
 
-    let class_name = to_wide_null("ClipOxideFluentSettings");
+    let class_name = to_wide_null("ClipFluentSettings");
     let wc = WNDCLASSW {
         style: 0,
         lpfnWndProc: Some(settings_wnd_proc),
@@ -353,7 +353,7 @@ pub fn open_settings_window(
     let x = ((screen_w - win_w) / 2).max(0);
     let y = ((screen_h - win_h) / 2).max(0);
 
-    let title = to_wide_null("ClipOxide Settings");
+    let title = to_wide_null("Clip Settings");
     let hwnd = unsafe {
         CreateWindowExW(
             0,
@@ -465,7 +465,7 @@ unsafe fn draw_segment(
     font: HFONT,
 ) {
     let (fill, border, txt_color) = if active {
-        (rgb(99, 102, 241), rgb(129, 140, 248), rgb(255, 255, 255))
+        (rgb(217, 81, 54), rgb(240, 128, 102), rgb(255, 255, 255))
     } else if hovered {
         (rgb(42, 46, 66), rgb(64, 70, 96), rgb(241, 245, 249))
     } else {
@@ -496,9 +496,9 @@ unsafe fn draw_toggle(hdc: HDC, rc: RECT, on: bool, hovered: bool, scale: f32) {
 
     let (fill, border) = if on {
         if hovered {
-            (rgb(115, 118, 247), rgb(148, 155, 252))
+            (rgb(230, 99, 72), rgb(240, 128, 102))
         } else {
-            (rgb(99, 102, 241), rgb(129, 140, 248))
+            (rgb(217, 81, 54), rgb(240, 128, 102))
         }
     } else if hovered {
         (rgb(48, 52, 72), rgb(76, 82, 110))
@@ -594,7 +594,7 @@ unsafe fn paint_images_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_
         right: knob_x.max(track_l + th),
         bottom: base_track.bottom,
     };
-    let accent = if is_png { rgb(71, 85, 105) } else { rgb(99, 102, 241) };
+    let accent = if is_png { rgb(71, 85, 105) } else { rgb(217, 81, 54) };
     draw_round_box(mem_dc, &fill_rc, th, accent, accent);
 
     let kr = state.s(7);
@@ -618,7 +618,7 @@ unsafe fn paint_images_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_
         mem_dc,
         &q_text,
         state.rect(340, 144 + y0, 396, 174 + y0),
-        if is_png { rgb(148, 163, 184) } else { rgb(224, 231, 255) },
+        if is_png { rgb(148, 163, 184) } else { rgb(246, 241, 230) },
         state.font_body,
         DT_RIGHT | DT_VCENTER | DT_SINGLELINE,
     );
@@ -991,7 +991,7 @@ unsafe fn paint_text_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_pi
 
     draw_text_str(
         mem_dc,
-        "Saved to <project>\\.clipoxide\\clip_<ts>.txt (last 20 kept)",
+        "Saved to <project>\\.clip\\clip_<ts>.txt (last 20 kept)",
         state.rect(24, 412, 408, 434),
         rgb(100, 116, 139),
         state.font_small,
@@ -1025,7 +1025,7 @@ unsafe fn paint_settings(hwnd: HWND, hdc: HDC, state: &SettingsUiState) {
     // Header
     draw_text_str(
         mem_dc,
-        "ClipOxide",
+        "Clip",
         state.rect(22, 12, 240, 38),
         rgb(248, 250, 252),
         state.font_title,
@@ -1040,12 +1040,12 @@ unsafe fn paint_settings(hwnd: HWND, hdc: HDC, state: &SettingsUiState) {
         DT_LEFT | DT_VCENTER | DT_SINGLELINE,
     );
     let ver_rc = state.rect(354, 17, 410, 39);
-    draw_round_box(mem_dc, &ver_rc, r_pill, rgb(28, 31, 48), rgb(55, 62, 92));
+    draw_round_box(mem_dc, &ver_rc, r_pill, rgb(44, 27, 25), rgb(96, 52, 44));
     draw_text_str(
         mem_dc,
         "v0.2",
         ver_rc,
-        rgb(165, 180, 252),
+        rgb(245, 184, 46),
         state.font_small,
         DT_CENTER | DT_VCENTER | DT_SINGLELINE,
     );
@@ -1096,11 +1096,11 @@ unsafe fn paint_settings(hwnd: HWND, hdc: HDC, state: &SettingsUiState) {
     );
     let save_rc = state.rect(330, 458, 410, 492);
     let save_fill = if state.hover == HitZone::BtnSave {
-        rgb(115, 118, 247)
+        rgb(230, 99, 72)
     } else {
-        rgb(99, 102, 241)
+        rgb(217, 81, 54)
     };
-    draw_round_box(mem_dc, &save_rc, r_pill, save_fill, rgb(129, 140, 248));
+    draw_round_box(mem_dc, &save_rc, r_pill, save_fill, rgb(240, 128, 102));
     draw_text_str(
         mem_dc,
         "Save",

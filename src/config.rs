@@ -101,7 +101,7 @@ impl Config {
 
     pub fn config_path() -> PathBuf {
         if let Some(appdata) = std::env::var_os("APPDATA") {
-            return PathBuf::from(appdata).join("ClipOxide").join("config.toml");
+            return PathBuf::from(appdata).join("Clip").join("config.toml");
         }
         if let Ok(exe) = std::env::current_exe() {
             if let Some(dir) = exe.parent() {
@@ -144,10 +144,10 @@ fn to_wide_null(s: &str) -> Vec<u16> {
 }
 
 /// Synchronizes the `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` registry value
-/// `"ClipOxide"` to launch the current executable at sign-in when `enable` is true.
+/// `"Clip"` to launch the current executable at sign-in when `enable` is true.
 pub fn sync_autostart(enable: bool) -> Result<(), String> {
     let subkey = to_wide_null("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-    let value_name = to_wide_null("ClipOxide");
+    let value_name = to_wide_null("Clip");
     let mut hkey: HKEY = std::ptr::null_mut();
 
     let status = unsafe {
@@ -205,7 +205,7 @@ mod tests {
     #[test]
     fn config_roundtrip_and_sanitization() {
         let temp_dir = std::env::temp_dir().join(format!(
-            "clipoxide_cfg_test_{}",
+            "clip_cfg_test_{}",
             std::process::id()
         ));
         let path = temp_dir.join("config.toml");

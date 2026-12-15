@@ -22,8 +22,8 @@ const CF_HDROP: u32 = 15;
 const CF_DIBV5: u32 = 17;
 const MAX_TEMP_FILES: usize = 10;
 
-/// Disk-backed undo snapshot stored under `%TEMP%\ClipOxide\_backup` so large 4K bitmaps
-/// or huge copied text do not stay resident in RAM while ClipOxide idles.
+/// Disk-backed undo snapshot stored under `%TEMP%\Clip\_backup` so large 4K bitmaps
+/// or huge copied text do not stay resident in RAM while Clip idles.
 #[derive(Debug, Clone)]
 pub struct ClipboardBackup {
     pub png_path: Option<PathBuf>,
@@ -349,7 +349,7 @@ pub fn write_text_to_clipboard(hwnd: HWND, text: &str) -> Result<u32, String> {
 }
 
 pub fn output_dir() -> PathBuf {
-    std::env::temp_dir().join("ClipOxide")
+    std::env::temp_dir().join("Clip")
 }
 
 pub fn open_output_folder() {
@@ -409,7 +409,7 @@ fn write_temp_image(bytes: &[u8], format: OutputFormat) -> Result<PathBuf, Strin
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis();
-    let filename = format!("clipoxide_{millis}.{}", format.extension());
+    let filename = format!("clip_{millis}.{}", format.extension());
     let path = dir.join(filename);
     fs::write(&path, bytes).map_err(|e| format!("Failed to write temp image: {e}"))?;
     prune_old_temp_files(&dir, MAX_TEMP_FILES);

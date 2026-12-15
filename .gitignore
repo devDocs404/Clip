@@ -1,5 +1,5 @@
 /target
-.clipoxide/
+.clip/
 *.pdb
 *.log
 Thumbs.db

@@ -13,7 +13,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetWindowTextLengthW, GetWindowTextW, IsWindowVisible,
 };
 
-pub const TEXT_SUBFOLDER: &str = ".clipoxide";
+pub const TEXT_SUBFOLDER: &str = ".clip";
 pub const MAX_TEXT_CLIPS: usize = 20;
 
 #[derive(Debug, Clone)]
@@ -163,13 +163,13 @@ fn ensure_local_git_exclude(project_dir: &Path) {
     let existing = fs::read_to_string(&exclude_path).unwrap_or_default();
     let already_listed = existing
         .lines()
-        .any(|line| line.trim() == ".clipoxide/" || line.trim() == ".clipoxide");
+        .any(|line| line.trim() == ".clip/" || line.trim() == ".clip");
     if !already_listed {
         let mut updated = existing;
         if !updated.is_empty() && !updated.ends_with('\n') {
             updated.push('\n');
         }
-        updated.push_str(".clipoxide/\n");
+        updated.push_str(".clip/\n");
         let _ = fs::write(exclude_path, updated);
     }
 }
@@ -280,14 +280,14 @@ mod tests {
             text_min_chars: 10,
             ..Default::default()
         };
-        assert!(!should_convert_text("@.clipoxide/clip_123456.txt", &cfg));
+        assert!(!should_convert_text("@.clip/clip_123456.txt", &cfg));
         assert!(should_convert_text("@decorator\nline2\nline3\n0123456789", &cfg));
     }
 
     #[test]
     fn saves_utf8_file_and_prunes_old_clips() {
         let proj = std::env::temp_dir().join(format!(
-            "clipoxide_text_test_{}",
+            "clip_text_test_{}",
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&proj);
@@ -303,7 +303,7 @@ mod tests {
 
         let res = save_text_to_project("line 1\nline 2\nline 3", &proj).expect("save text");
         assert!(res.file_path.exists());
-        assert!(res.mention_text.starts_with("@.clipoxide/clip_"));
+        assert!(res.mention_text.starts_with("@.clip/clip_"));
         assert!(res.mention_text.ends_with(".txt"));
         assert_eq!(res.line_count, 3);
         assert_eq!(fs::read_to_string(&res.file_path).unwrap(), "line 1\nline 2\nline 3");
@@ -318,23 +318,23 @@ mod tests {
     fn matches_window_title_to_recent_project_folder() {
         let dirs = vec![
             PathBuf::from("C:\\Projects\\App"),
-            PathBuf::from("C:\\Projects\\ClipOxide"),
+            PathBuf::from("C:\\Projects\\Clip"),
         ];
         let titles = vec![
             "Notepad".to_string(),
-            "ClipOxide - Antigravity".to_string(),
+            "Clip - Antigravity".to_string(),
         ];
         let matched = match_project_from_titles(&titles, &dirs);
-        assert_eq!(matched, Some(&PathBuf::from("C:\\Projects\\ClipOxide")));
+        assert_eq!(matched, Some(&PathBuf::from("C:\\Projects\\Clip")));
 
-        let no_ag_titles = vec!["ClipOxide - Notepad".to_string()];
+        let no_ag_titles = vec!["Clip - Notepad".to_string()];
         assert_eq!(match_project_from_titles(&no_ag_titles, &dirs), None);
     }
 
     #[test]
     fn adds_local_git_exclude_idempotently() {
         let proj = std::env::temp_dir().join(format!(
-            "clipoxide_git_excl_{}",
+            "clip_git_excl_{}",
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&proj);
@@ -344,7 +344,7 @@ mod tests {
         ensure_local_git_exclude(&proj);
 
         let excl = fs::read_to_string(proj.join(".git").join("info").join("exclude")).unwrap();
-        assert_eq!(excl.matches(".clipoxide/").count(), 1);
+        assert_eq!(excl.matches(".clip/").count(), 1);
 
         let _ = fs::remove_dir_all(&proj);
     }

@@ -85,7 +85,7 @@ pub struct CornerBadge {
 impl CornerBadge {
     pub fn new(main_hwnd: HWND) -> Result<Self, String> {
         let hinstance = unsafe { GetModuleHandleW(null()) };
-        let class_name = to_wide_null("ClipOxideBadgeWindow");
+        let class_name = to_wide_null("ClipBadgeWindow");
 
         let wc = WNDCLASSW {
             style: 0,
@@ -248,9 +248,9 @@ unsafe fn paint_badge(hdc: windows_sys::Win32::Graphics::Gdi::HDC, state: &Badge
     DeleteObject(border_pen);
     DeleteObject(card_brush);
 
-    // Indigo accent dot
-    let dot_pen = CreatePen(PS_SOLID, 1, rgb(99, 102, 241));
-    let dot_brush = CreateSolidBrush(rgb(99, 102, 241));
+    // Terracotta coral accent dot
+    let dot_pen = CreatePen(PS_SOLID, 1, rgb(217, 81, 54));
+    let dot_brush = CreateSolidBrush(rgb(217, 81, 54));
     let p = SelectObject(mem_dc, dot_pen);
     let b = SelectObject(mem_dc, dot_brush);
     Ellipse(mem_dc, 16, 19, 24, 27);
@@ -275,7 +275,7 @@ unsafe fn paint_badge(hdc: windows_sys::Win32::Graphics::Gdi::HDC, state: &Badge
         bottom: 33,
     };
     let old_font = SelectObject(mem_dc, state.title_font);
-    SetTextColor(mem_dc, rgb(199, 210, 254));
+    SetTextColor(mem_dc, rgb(246, 241, 230));
     DrawTextW(
         mem_dc,
         title_wide.as_mut_ptr(),
@@ -342,11 +342,11 @@ unsafe fn paint_badge(hdc: windows_sys::Win32::Graphics::Gdi::HDC, state: &Badge
 
     if state.can_undo {
         let btn_fill = if state.hover_undo {
-            rgb(62, 68, 98)
+            rgb(62, 42, 39)
         } else {
-            rgb(38, 41, 59)
+            rgb(38, 28, 27)
         };
-        let btn_pen = CreatePen(PS_SOLID, 1, rgb(99, 102, 241));
+        let btn_pen = CreatePen(PS_SOLID, 1, rgb(217, 81, 54));
         let btn_brush = CreateSolidBrush(btn_fill);
         let p = SelectObject(mem_dc, btn_pen);
         let b = SelectObject(mem_dc, btn_brush);

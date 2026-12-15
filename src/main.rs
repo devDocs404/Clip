@@ -450,7 +450,7 @@ fn main() {
         SetProcessDPIAware();
     }
 
-    let mutex_name = to_wide_null("Local\\ClipOxide_SingleInstance_Mutex");
+    let mutex_name = to_wide_null("Local\\Clip_SingleInstance_Mutex");
     let _instance_mutex = unsafe { CreateMutexW(null(), 1, mutex_name.as_ptr()) };
     if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
         return;
@@ -462,7 +462,7 @@ fn main() {
     let (job_tx, job_rx) = mpsc::channel::<WorkerJob>();
 
     let hinstance = unsafe { GetModuleHandleW(null()) };
-    let class_name = to_wide_null("ClipOxideMessageWindow");
+    let class_name = to_wide_null("ClipMessageWindow");
     let wc = WNDCLASSW {
         style: 0,
         lpfnWndProc: Some(main_wnd_proc),

@@ -1,8 +1,8 @@
 [package]
-name = "clipoxide"
+name = "clip"
 version = "0.1.0"
 edition = "2021"
-description = "Ultra-fast native Windows clipboard image optimizer"
+description = "Ultra-fast native Windows clipboard optimizer"
 
 [dependencies]
 windows-sys = { version = "0.59", features = [
