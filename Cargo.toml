@@ -1,6 +1,6 @@
 [package]
 name = "clip"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Ultra-fast native Windows clipboard optimizer"
 
@@ -31,6 +31,7 @@ oxipng = { version = "9", default-features = false }
 jpeg-encoder = "0.6"
 webp = "0.3"
 fast_image_resize = { version = "5", features = ["image"] }
+suite-tokens = { path = "vendor/suite-tokens" }
 
 [build-dependencies]
 winresource = "0.1"

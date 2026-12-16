@@ -7,6 +7,7 @@ mod dib;
 mod optimizer;
 mod settings_ui;
 mod text_handler;
+mod theme;
 mod tray;
 
 use badge::CornerBadge;

@@ -39,9 +39,7 @@ const LOGICAL_W: i32 = 430;
 const LOGICAL_H: i32 = 510;
 const TAB_Y_OFFSET: i32 = 38;
 
-const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
-    (r as u32) | ((g as u32) << 8) | ((b as u32) << 16)
-}
+use crate::theme::ClipColors;
 
 fn to_wide_null(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -379,7 +377,7 @@ pub fn open_settings_window(
     }
 
     unsafe {
-        let dark: i32 = 1;
+        let dark: i32 = if crate::theme::is_light() { 0 } else { 1 };
         let _ = DwmSetWindowAttribute(
             hwnd,
             DWMWA_USE_IMMERSIVE_DARK_MODE,
@@ -393,7 +391,7 @@ pub fn open_settings_window(
             &corner_pref as *const u32 as *const core::ffi::c_void,
             std::mem::size_of::<u32>() as u32,
         );
-        let border: COLORREF = rgb(44, 48, 66);
+        let border: COLORREF = crate::theme::colors().border_strong;
         let _ = DwmSetWindowAttribute(
             hwnd,
             DWMWA_BORDER_COLOR,
@@ -424,7 +422,7 @@ pub fn open_settings_window(
 }
 
 unsafe fn make_font(scale: f32, px: i32, weight: i32) -> HFONT {
-    let face = to_wide_null("Segoe UI");
+    let face = to_wide_null(crate::theme::ui_font_face());
     let h = -((px as f32 * scale).round() as i32);
     CreateFontW(h, 0, 0, 0, weight, 0, 0, 0, 0, 0, 0, 0, 0, face.as_ptr())
 }
@@ -455,6 +453,7 @@ unsafe fn draw_text_str(hdc: HDC, text: &str, rc: RECT, color: COLORREF, font: H
     DrawTextW(hdc, wide.as_mut_ptr(), wide.len() as i32, &mut r, flags);
 }
 
+#[allow(clippy::too_many_arguments)]
 unsafe fn draw_segment(
     hdc: HDC,
     rc: RECT,
@@ -463,13 +462,14 @@ unsafe fn draw_segment(
     hovered: bool,
     radius: i32,
     font: HFONT,
+    c: &ClipColors,
 ) {
     let (fill, border, txt_color) = if active {
-        (rgb(217, 81, 54), rgb(240, 128, 102), rgb(255, 255, 255))
+        (c.accent_fill, c.accent_hover, c.on_accent)
     } else if hovered {
-        (rgb(42, 46, 66), rgb(64, 70, 96), rgb(241, 245, 249))
+        (c.surface_3, c.border_strong, c.text)
     } else {
-        (rgb(29, 32, 46), rgb(44, 48, 66), rgb(166, 174, 194))
+        (c.surface_2, c.border, c.text_2)
     };
     draw_round_box(hdc, &rc, radius, fill, border);
     draw_text_str(
@@ -482,7 +482,50 @@ unsafe fn draw_segment(
     );
 }
 
-unsafe fn draw_toggle(hdc: HDC, rc: RECT, on: bool, hovered: bool, scale: f32) {
+#[allow(clippy::too_many_arguments)]
+unsafe fn draw_tab(
+    hdc: HDC,
+    rc: RECT,
+    label: &str,
+    active: bool,
+    hovered: bool,
+    radius: i32,
+    scale: f32,
+    font: HFONT,
+    c: &ClipColors,
+) {
+    let (fill, border, txt_color) = if active {
+        (c.surface, c.border_strong, c.text)
+    } else if hovered {
+        (c.surface_2, c.border, c.text)
+    } else {
+        (c.bg, c.border, c.text_2)
+    };
+    draw_round_box(hdc, &rc, radius, fill, border);
+    if active {
+        let inset = (suite_tokens::ink_tab::INSET * scale).round() as i32;
+        let thick = (suite_tokens::ink_tab::THICKNESS * scale).round().max(2.0) as i32;
+        let bar_rc = RECT {
+            left: rc.left + inset,
+            top: rc.bottom - thick,
+            right: rc.right - inset,
+            bottom: rc.bottom,
+        };
+        let bar_brush = CreateSolidBrush(c.accent);
+        FillRect(hdc, &bar_rc, bar_brush);
+        DeleteObject(bar_brush);
+    }
+    draw_text_str(
+        hdc,
+        label,
+        rc,
+        txt_color,
+        font,
+        DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+    );
+}
+
+unsafe fn draw_toggle(hdc: HDC, rc: RECT, on: bool, hovered: bool, scale: f32, c: &ClipColors) {
     let track_w = (42.0 * scale).round() as i32;
     let track_h = (22.0 * scale).round() as i32;
     let tx = rc.right - track_w;
@@ -496,14 +539,14 @@ unsafe fn draw_toggle(hdc: HDC, rc: RECT, on: bool, hovered: bool, scale: f32) {
 
     let (fill, border) = if on {
         if hovered {
-            (rgb(230, 99, 72), rgb(240, 128, 102))
+            (c.accent_hover, c.accent_hover)
         } else {
-            (rgb(217, 81, 54), rgb(240, 128, 102))
+            (c.accent_fill, c.accent_hover)
         }
     } else if hovered {
-        (rgb(48, 52, 72), rgb(76, 82, 110))
+        (c.surface_3, c.border_strong)
     } else {
-        (rgb(36, 40, 56), rgb(58, 63, 86))
+        (c.surface_2, c.border)
     };
     draw_round_box(hdc, &track_rc, track_h, fill, border);
 
@@ -512,8 +555,9 @@ unsafe fn draw_toggle(hdc: HDC, rc: RECT, on: bool, hovered: bool, scale: f32) {
     let kx = if on { tx + track_w - pad - knob_d } else { tx + pad };
     let ky = ty + pad;
 
-    let k_pen = CreatePen(PS_SOLID, 1, rgb(255, 255, 255));
-    let k_brush = CreateSolidBrush(rgb(255, 255, 255));
+    let knob_col = if on { c.on_accent } else { c.text_2 };
+    let k_pen = CreatePen(PS_SOLID, 1, knob_col);
+    let k_brush = CreateSolidBrush(knob_col);
     let op = SelectObject(hdc, k_pen);
     let ob = SelectObject(hdc, k_brush);
     Ellipse(hdc, kx, ky, kx + knob_d, ky + knob_d);
@@ -523,7 +567,13 @@ unsafe fn draw_toggle(hdc: HDC, rc: RECT, on: bool, hovered: bool, scale: f32) {
     DeleteObject(k_brush);
 }
 
-unsafe fn paint_images_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_pill: i32) {
+unsafe fn paint_images_tab(
+    mem_dc: HDC,
+    state: &SettingsUiState,
+    r_card: i32,
+    r_pill: i32,
+    c: &ClipColors,
+) {
     let y0 = TAB_Y_OFFSET;
 
     // Card 1: Format & Quality
@@ -531,14 +581,14 @@ unsafe fn paint_images_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_
         mem_dc,
         &state.rect(20, 66 + y0, 410, 178 + y0),
         r_card,
-        rgb(23, 25, 35),
-        rgb(40, 44, 62),
+        c.surface,
+        c.border,
     );
     draw_text_str(
         mem_dc,
-        "OUTPUT FORMAT & QUALITY",
+        "Output format and quality",
         state.rect(36, 74 + y0, 300, 94 + y0),
-        rgb(148, 163, 184),
+        c.text_2,
         state.font_section,
         DT_LEFT | DT_VCENTER | DT_SINGLELINE,
     );
@@ -550,6 +600,7 @@ unsafe fn paint_images_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_
         state.hover == HitZone::FmtWebP,
         r_pill,
         state.font_body,
+        c,
     );
     draw_segment(
         mem_dc,
@@ -559,6 +610,7 @@ unsafe fn paint_images_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_
         state.hover == HitZone::FmtJpeg,
         r_pill,
         state.font_body,
+        c,
     );
     draw_segment(
         mem_dc,
@@ -568,6 +620,7 @@ unsafe fn paint_images_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_
         state.hover == HitZone::FmtPng,
         r_pill,
         state.font_body,
+        c,
     );
 
     // Quality slider
@@ -584,7 +637,7 @@ unsafe fn paint_images_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_
         bottom: cy + th / 2,
     };
     let is_png = state.draft.format == OutputFormat::Png;
-    draw_round_box(mem_dc, &base_track, th, rgb(36, 40, 56), rgb(48, 53, 74));
+    draw_round_box(mem_dc, &base_track, th, c.surface_2, c.border);
 
     let ratio = ((state.draft.quality.clamp(10, 100) as f32) - 10.0) / 90.0;
     let knob_x = track_l + ((track_r - track_l) as f32 * ratio).round() as i32;
@@ -594,11 +647,11 @@ unsafe fn paint_images_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_
         right: knob_x.max(track_l + th),
         bottom: base_track.bottom,
     };
-    let accent = if is_png { rgb(71, 85, 105) } else { rgb(217, 81, 54) };
+    let accent = if is_png { c.border_strong } else { c.accent_fill };
     draw_round_box(mem_dc, &fill_rc, th, accent, accent);
 
     let kr = state.s(7);
-    let knob_color = if is_png { rgb(148, 163, 184) } else { rgb(255, 255, 255) };
+    let knob_color = if is_png { c.text_2 } else { c.text };
     let k_pen = CreatePen(PS_SOLID, 2, accent);
     let k_brush = CreateSolidBrush(knob_color);
     let op = SelectObject(mem_dc, k_pen);
@@ -618,7 +671,7 @@ unsafe fn paint_images_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_
         mem_dc,
         &q_text,
         state.rect(340, 144 + y0, 396, 174 + y0),
-        if is_png { rgb(148, 163, 184) } else { rgb(246, 241, 230) },
+        if is_png { c.text_2 } else { c.text },
         state.font_body,
         DT_RIGHT | DT_VCENTER | DT_SINGLELINE,
     );
@@ -628,14 +681,14 @@ unsafe fn paint_images_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_
         mem_dc,
         &state.rect(20, 186 + y0, 410, 290 + y0),
         r_card,
-        rgb(23, 25, 35),
-        rgb(40, 44, 62),
+        c.surface,
+        c.border,
     );
     draw_text_str(
         mem_dc,
-        "AUTO-DOWNSCALE",
+        "Auto-downscale",
         state.rect(36, 192 + y0, 300, 210 + y0),
-        rgb(148, 163, 184),
+        c.text_2,
         state.font_section,
         DT_LEFT | DT_VCENTER | DT_SINGLELINE,
     );
@@ -647,6 +700,7 @@ unsafe fn paint_images_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_
         state.hover == HitZone::ResizeOff,
         r_pill,
         state.font_body,
+        c,
     );
     draw_segment(
         mem_dc,
@@ -656,6 +710,7 @@ unsafe fn paint_images_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_
         state.hover == HitZone::ResizePct,
         r_pill,
         state.font_body,
+        c,
     );
     draw_segment(
         mem_dc,
@@ -665,6 +720,7 @@ unsafe fn paint_images_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_
         state.hover == HitZone::ResizeMax,
         r_pill,
         state.font_body,
+        c,
     );
 
     if state.draft.resize_mode == ResizeMode::None {
@@ -672,7 +728,7 @@ unsafe fn paint_images_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_
             mem_dc,
             "Keep original screenshot dimensions",
             state.rect(36, 254 + y0, 394, 282 + y0),
-            rgb(100, 116, 139),
+            c.text_3,
             state.font_sub,
             DT_LEFT | DT_VCENTER | DT_SINGLELINE,
         );
@@ -685,6 +741,7 @@ unsafe fn paint_images_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_
             state.hover == HitZone::StepperMinus,
             state.s(8),
             state.font_body,
+            c,
         );
         let val_label = match state.draft.resize_mode {
             ResizeMode::Percentage => format!("{}%", state.draft.resize_percentage),
@@ -692,12 +749,12 @@ unsafe fn paint_images_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_
             ResizeMode::None => String::new(),
         };
         let val_rc = state.rect(70, 254 + y0, 140, 282 + y0);
-        draw_round_box(mem_dc, &val_rc, state.s(8), rgb(18, 20, 28), rgb(44, 48, 66));
+        draw_round_box(mem_dc, &val_rc, state.s(8), c.bg, c.border_strong);
         draw_text_str(
             mem_dc,
             &val_label,
             val_rc,
-            rgb(241, 245, 249),
+            c.text,
             state.font_body,
             DT_CENTER | DT_VCENTER | DT_SINGLELINE,
         );
@@ -709,6 +766,7 @@ unsafe fn paint_images_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_
             state.hover == HitZone::StepperPlus,
             state.s(8),
             state.font_body,
+            c,
         );
 
         let presets = state.resize_preset_values();
@@ -732,6 +790,7 @@ unsafe fn paint_images_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_
                 state.hover == HitZone::Preset(i),
                 state.s(8),
                 state.font_small,
+                c,
             );
         }
     }
@@ -741,8 +800,8 @@ unsafe fn paint_images_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_
         mem_dc,
         &state.rect(20, 298 + y0, 410, 408 + y0),
         r_card,
-        rgb(23, 25, 35),
-        rgb(40, 44, 62),
+        c.surface,
+        c.border,
     );
     let toggles = [
         (
@@ -772,28 +831,34 @@ unsafe fn paint_images_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_
             mem_dc,
             label,
             text_rc,
-            rgb(226, 232, 240),
+            c.text,
             state.font_body,
             DT_LEFT | DT_VCENTER | DT_SINGLELINE,
         );
-        draw_toggle(mem_dc, sw_rc, on, state.hover == zone, state.scale);
+        draw_toggle(mem_dc, sw_rc, on, state.hover == zone, state.scale, c);
     }
 }
 
-unsafe fn paint_text_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_pill: i32) {
+unsafe fn paint_text_tab(
+    mem_dc: HDC,
+    state: &SettingsUiState,
+    r_card: i32,
+    r_pill: i32,
+    c: &ClipColors,
+) {
     // Card 1: Text -> @file Conversion
     draw_round_box(
         mem_dc,
         &state.rect(20, 104, 410, 198),
         r_card,
-        rgb(23, 25, 35),
-        rgb(40, 44, 62),
+        c.surface,
+        c.border,
     );
     draw_text_str(
         mem_dc,
-        "LARGE TEXT -> @FILE (ANTIGRAVITY)",
+        "Large text to @file (Antigravity)",
         state.rect(36, 110, 340, 128),
-        rgb(148, 163, 184),
+        c.text_2,
         state.font_section,
         DT_LEFT | DT_VCENTER | DT_SINGLELINE,
     );
@@ -801,7 +866,7 @@ unsafe fn paint_text_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_pi
         mem_dc,
         "Convert huge copied text to @file",
         state.rect(36, 128, 340, 156),
-        rgb(226, 232, 240),
+        c.text,
         state.font_body,
         DT_LEFT | DT_VCENTER | DT_SINGLELINE,
     );
@@ -811,12 +876,13 @@ unsafe fn paint_text_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_pi
         state.draft.text_to_file_enabled,
         state.hover == HitZone::ToggleTextEnabled,
         state.scale,
+        c,
     );
     draw_text_str(
         mem_dc,
         "Auto-match Antigravity window title",
         state.rect(36, 162, 340, 190),
-        rgb(226, 232, 240),
+        c.text,
         state.font_body,
         DT_LEFT | DT_VCENTER | DT_SINGLELINE,
     );
@@ -826,6 +892,7 @@ unsafe fn paint_text_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_pi
         state.draft.text_auto_match_window,
         state.hover == HitZone::ToggleAutoMatch,
         state.scale,
+        c,
     );
 
     // Card 2: Active Project Folder
@@ -833,23 +900,23 @@ unsafe fn paint_text_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_pi
         mem_dc,
         &state.rect(20, 206, 410, 282),
         r_card,
-        rgb(23, 25, 35),
-        rgb(40, 44, 62),
+        c.surface,
+        c.border,
     );
     draw_text_str(
         mem_dc,
-        "ACTIVE ANTIGRAVITY PROJECT FOLDER",
+        "Active Antigravity project folder",
         state.rect(36, 212, 340, 230),
-        rgb(148, 163, 184),
+        c.text_2,
         state.font_section,
         DT_LEFT | DT_VCENTER | DT_SINGLELINE,
     );
 
     let path_rc = state.rect(36, 232, 306, 264);
-    draw_round_box(mem_dc, &path_rc, state.s(8), rgb(18, 20, 28), rgb(44, 48, 66));
+    draw_round_box(mem_dc, &path_rc, state.s(8), c.bg, c.border_strong);
     let (path_text, path_color) = match state.draft.active_project_dir {
-        Some(ref dir) => (dir.to_string_lossy().into_owned(), rgb(226, 232, 240)),
-        None => ("No project folder selected".to_string(), rgb(100, 116, 139)),
+        Some(ref dir) => (dir.to_string_lossy().into_owned(), c.text),
+        None => ("No project folder selected".to_string(), c.text_3),
     };
     let mut padded_rc = path_rc;
     padded_rc.left += state.s(10);
@@ -870,6 +937,7 @@ unsafe fn paint_text_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_pi
         state.hover == HitZone::BtnBrowseProject,
         r_pill,
         state.font_small,
+        c,
     );
 
     // Card 3: Trigger Threshold
@@ -877,14 +945,14 @@ unsafe fn paint_text_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_pi
         mem_dc,
         &state.rect(20, 290, 410, 404),
         r_card,
-        rgb(23, 25, 35),
-        rgb(40, 44, 62),
+        c.surface,
+        c.border,
     );
     draw_text_str(
         mem_dc,
-        "TRIGGER THRESHOLD (EITHER EXCEEDED)",
+        "Trigger threshold (either exceeded)",
         state.rect(36, 296, 360, 314),
-        rgb(148, 163, 184),
+        c.text_2,
         state.font_section,
         DT_LEFT | DT_VCENTER | DT_SINGLELINE,
     );
@@ -894,7 +962,7 @@ unsafe fn paint_text_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_pi
         mem_dc,
         "Chars:",
         state.rect(36, 316, 94, 344),
-        rgb(226, 232, 240),
+        c.text,
         state.font_body,
         DT_LEFT | DT_VCENTER | DT_SINGLELINE,
     );
@@ -906,14 +974,15 @@ unsafe fn paint_text_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_pi
         state.hover == HitZone::CharsMinus,
         state.s(8),
         state.font_body,
+        c,
     );
     let chars_rc = state.rect(130, 316, 190, 344);
-    draw_round_box(mem_dc, &chars_rc, state.s(8), rgb(18, 20, 28), rgb(44, 48, 66));
+    draw_round_box(mem_dc, &chars_rc, state.s(8), c.bg, c.border_strong);
     draw_text_str(
         mem_dc,
         &state.draft.text_min_chars.to_string(),
         chars_rc,
-        rgb(241, 245, 249),
+        c.text,
         state.font_small,
         DT_CENTER | DT_VCENTER | DT_SINGLELINE,
     );
@@ -925,6 +994,7 @@ unsafe fn paint_text_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_pi
         state.hover == HitZone::CharsPlus,
         state.s(8),
         state.font_body,
+        c,
     );
     for (i, &cv) in SettingsUiState::char_presets().iter().enumerate() {
         let l = 234 + (i as i32) * 54;
@@ -936,6 +1006,7 @@ unsafe fn paint_text_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_pi
             state.hover == HitZone::CharsPreset(i),
             state.s(8),
             state.font_small,
+            c,
         );
     }
 
@@ -944,7 +1015,7 @@ unsafe fn paint_text_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_pi
         mem_dc,
         "Lines:",
         state.rect(36, 360, 94, 388),
-        rgb(226, 232, 240),
+        c.text,
         state.font_body,
         DT_LEFT | DT_VCENTER | DT_SINGLELINE,
     );
@@ -956,14 +1027,15 @@ unsafe fn paint_text_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_pi
         state.hover == HitZone::LinesMinus,
         state.s(8),
         state.font_body,
+        c,
     );
     let lines_rc = state.rect(130, 360, 190, 388);
-    draw_round_box(mem_dc, &lines_rc, state.s(8), rgb(18, 20, 28), rgb(44, 48, 66));
+    draw_round_box(mem_dc, &lines_rc, state.s(8), c.bg, c.border_strong);
     draw_text_str(
         mem_dc,
         &state.draft.text_min_lines.to_string(),
         lines_rc,
-        rgb(241, 245, 249),
+        c.text,
         state.font_small,
         DT_CENTER | DT_VCENTER | DT_SINGLELINE,
     );
@@ -975,6 +1047,7 @@ unsafe fn paint_text_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_pi
         state.hover == HitZone::LinesPlus,
         state.s(8),
         state.font_body,
+        c,
     );
     for (i, &lv) in SettingsUiState::line_presets().iter().enumerate() {
         let l = 234 + (i as i32) * 54;
@@ -986,6 +1059,7 @@ unsafe fn paint_text_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_pi
             state.hover == HitZone::LinesPreset(i),
             state.s(8),
             state.font_small,
+            c,
         );
     }
 
@@ -993,13 +1067,14 @@ unsafe fn paint_text_tab(mem_dc: HDC, state: &SettingsUiState, r_card: i32, r_pi
         mem_dc,
         "Saved to <project>\\.clip\\clip_<ts>.txt (last 20 kept)",
         state.rect(24, 412, 408, 434),
-        rgb(100, 116, 139),
+        c.text_3,
         state.font_small,
         DT_LEFT | DT_VCENTER | DT_SINGLELINE,
     );
 }
 
 unsafe fn paint_settings(hwnd: HWND, hdc: HDC, state: &SettingsUiState) {
+    let c = crate::theme::colors();
     let mut client = RECT {
         left: 0,
         top: 0,
@@ -1014,7 +1089,7 @@ unsafe fn paint_settings(hwnd: HWND, hdc: HDC, state: &SettingsUiState) {
     let mem_bmp = CreateCompatibleBitmap(hdc, w, h);
     let old_bmp = SelectObject(mem_dc, mem_bmp);
 
-    let bg = CreateSolidBrush(rgb(16, 17, 24));
+    let bg = CreateSolidBrush(c.bg);
     FillRect(mem_dc, &client, bg);
     DeleteObject(bg);
     SetBkMode(mem_dc, TRANSPARENT as i32);
@@ -1027,7 +1102,7 @@ unsafe fn paint_settings(hwnd: HWND, hdc: HDC, state: &SettingsUiState) {
         mem_dc,
         "Clip",
         state.rect(22, 12, 240, 38),
-        rgb(248, 250, 252),
+        c.text,
         state.font_title,
         DT_LEFT | DT_VCENTER | DT_SINGLELINE,
     );
@@ -1035,55 +1110,60 @@ unsafe fn paint_settings(hwnd: HWND, hdc: HDC, state: &SettingsUiState) {
         mem_dc,
         "Zero-overhead clipboard optimizer",
         state.rect(22, 37, 320, 56),
-        rgb(148, 163, 184),
+        c.text_2,
         state.font_sub,
         DT_LEFT | DT_VCENTER | DT_SINGLELINE,
     );
     let ver_rc = state.rect(354, 17, 410, 39);
-    draw_round_box(mem_dc, &ver_rc, r_pill, rgb(44, 27, 25), rgb(96, 52, 44));
+    draw_round_box(mem_dc, &ver_rc, r_pill, c.surface_2, c.border);
     draw_text_str(
         mem_dc,
         "v0.2",
         ver_rc,
-        rgb(245, 184, 46),
+        c.signal_text,
         state.font_small,
         DT_CENTER | DT_VCENTER | DT_SINGLELINE,
     );
 
-    // Tab Switcher
-    draw_segment(
+    // Tab Switcher (with 3px ink tab on active tab)
+    draw_tab(
         mem_dc,
         state.rect(20, 64, 211, 94),
         "Images",
         state.tab == SettingsTab::Images,
         state.hover == HitZone::TabImages,
         r_pill,
+        state.scale,
         state.font_body,
+        &c,
     );
-    draw_segment(
+    draw_tab(
         mem_dc,
         state.rect(219, 64, 410, 94),
         "Text -> @file",
         state.tab == SettingsTab::TextToFile,
         state.hover == HitZone::TabText,
         r_pill,
+        state.scale,
         state.font_body,
+        &c,
     );
 
     match state.tab {
-        SettingsTab::Images => paint_images_tab(mem_dc, state, r_card, r_pill),
-        SettingsTab::TextToFile => paint_text_tab(mem_dc, state, r_card, r_pill),
+        SettingsTab::Images => paint_images_tab(mem_dc, state, r_card, r_pill, &c),
+        SettingsTab::TextToFile => paint_text_tab(mem_dc, state, r_card, r_pill, &c),
     }
 
     // Footer buttons
     draw_segment(
         mem_dc,
         state.rect(20, 458, 142, 492),
-        "Output Folder",
+        "Output folder",
         false,
         state.hover == HitZone::BtnFolder,
         r_pill,
         state.font_body,
+        &c,
     );
     draw_segment(
         mem_dc,
@@ -1093,19 +1173,20 @@ unsafe fn paint_settings(hwnd: HWND, hdc: HDC, state: &SettingsUiState) {
         state.hover == HitZone::BtnCancel,
         r_pill,
         state.font_body,
+        &c,
     );
     let save_rc = state.rect(330, 458, 410, 492);
     let save_fill = if state.hover == HitZone::BtnSave {
-        rgb(230, 99, 72)
+        c.accent_hover
     } else {
-        rgb(217, 81, 54)
+        c.accent_fill
     };
-    draw_round_box(mem_dc, &save_rc, r_pill, save_fill, rgb(240, 128, 102));
+    draw_round_box(mem_dc, &save_rc, r_pill, save_fill, c.accent_hover);
     draw_text_str(
         mem_dc,
         "Save",
         save_rc,
-        rgb(255, 255, 255),
+        c.on_accent,
         state.font_body,
         DT_CENTER | DT_VCENTER | DT_SINGLELINE,
     );

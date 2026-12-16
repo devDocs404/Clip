@@ -149,13 +149,14 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "clip"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fast_image_resize",
  "image",
  "jpeg-encoder",
  "oxipng",
  "serde",
+ "suite-tokens",
  "toml 0.8.2",
  "tray-icon",
  "webp",
@@ -1259,6 +1260,10 @@ name = "smallvec"
 version = "1.16.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
+
+[[package]]
+name = "suite-tokens"
+version = "0.1.0"
 
 [[package]]
 name = "syn"

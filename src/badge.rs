@@ -41,9 +41,7 @@ const UNDO_RECT: RECT = RECT {
     bottom: BADGE_HEIGHT - 18,
 };
 
-const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
-    (r as u32) | ((g as u32) << 8) | ((b as u32) << 16)
-}
+use crate::theme::ClipColors;
 
 fn to_wide_null(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -149,7 +147,7 @@ impl CornerBadge {
                 &corner_pref as *const u32 as *const core::ffi::c_void,
                 std::mem::size_of::<u32>() as u32,
             );
-            let border = rgb(48, 52, 72);
+            let border = crate::theme::colors().border_strong;
             let _ = DwmSetWindowAttribute(
                 hwnd,
                 DWMWA_BORDER_COLOR,
@@ -216,13 +214,14 @@ impl CornerBadge {
 }
 
 unsafe fn create_ui_font(height: i32, weight: i32) -> HFONT {
-    let face = to_wide_null("Segoe UI");
+    let face = to_wide_null(crate::theme::ui_font_face());
     CreateFontW(
         height, 0, 0, 0, weight, 0, 0, 0, 0, 0, 0, 0, 0, face.as_ptr(),
     )
 }
 
 unsafe fn paint_badge(hdc: windows_sys::Win32::Graphics::Gdi::HDC, state: &BadgeState) {
+    let c: ClipColors = crate::theme::colors();
     let mem_dc = CreateCompatibleDC(hdc);
     let mem_bmp = CreateCompatibleBitmap(hdc, BADGE_WIDTH, BADGE_HEIGHT);
     let old_bmp = SelectObject(mem_dc, mem_bmp);
@@ -233,13 +232,13 @@ unsafe fn paint_badge(hdc: windows_sys::Win32::Graphics::Gdi::HDC, state: &Badge
         right: BADGE_WIDTH,
         bottom: BADGE_HEIGHT,
     };
-    let bg_brush = CreateSolidBrush(rgb(19, 20, 27));
+    let bg_brush = CreateSolidBrush(c.surface);
     FillRect(mem_dc, &full_rect, bg_brush);
     DeleteObject(bg_brush);
 
-    // Subtle glass card border
-    let border_pen = CreatePen(PS_SOLID, 1, rgb(46, 49, 68));
-    let card_brush = CreateSolidBrush(rgb(19, 20, 27));
+    // Hairline card border
+    let border_pen = CreatePen(PS_SOLID, 1, c.border);
+    let card_brush = CreateSolidBrush(c.surface);
     let old_pen = SelectObject(mem_dc, border_pen);
     let old_brush = SelectObject(mem_dc, card_brush);
     RoundRect(mem_dc, 0, 0, BADGE_WIDTH, BADGE_HEIGHT, 16, 16);
@@ -249,8 +248,8 @@ unsafe fn paint_badge(hdc: windows_sys::Win32::Graphics::Gdi::HDC, state: &Badge
     DeleteObject(card_brush);
 
     // Terracotta coral accent dot
-    let dot_pen = CreatePen(PS_SOLID, 1, rgb(217, 81, 54));
-    let dot_brush = CreateSolidBrush(rgb(217, 81, 54));
+    let dot_pen = CreatePen(PS_SOLID, 1, c.accent);
+    let dot_brush = CreateSolidBrush(c.accent);
     let p = SelectObject(mem_dc, dot_pen);
     let b = SelectObject(mem_dc, dot_brush);
     Ellipse(mem_dc, 16, 19, 24, 27);
@@ -275,7 +274,7 @@ unsafe fn paint_badge(hdc: windows_sys::Win32::Graphics::Gdi::HDC, state: &Badge
         bottom: 33,
     };
     let old_font = SelectObject(mem_dc, state.title_font);
-    SetTextColor(mem_dc, rgb(246, 241, 230));
+    SetTextColor(mem_dc, c.text);
     DrawTextW(
         mem_dc,
         title_wide.as_mut_ptr(),
@@ -293,7 +292,7 @@ unsafe fn paint_badge(hdc: windows_sys::Win32::Graphics::Gdi::HDC, state: &Badge
         bottom: 57,
     };
     SelectObject(mem_dc, state.detail_font);
-    SetTextColor(mem_dc, rgb(241, 245, 249));
+    SetTextColor(mem_dc, c.text_2);
     DrawTextW(
         mem_dc,
         detail_wide.as_mut_ptr(),
@@ -309,8 +308,8 @@ unsafe fn paint_badge(hdc: windows_sys::Win32::Graphics::Gdi::HDC, state: &Badge
             right: text_right,
             bottom: 56,
         };
-        let pill_pen = CreatePen(PS_SOLID, 1, rgb(26, 77, 52));
-        let pill_brush = CreateSolidBrush(rgb(18, 53, 36));
+        let pill_pen = CreatePen(PS_SOLID, 1, c.border);
+        let pill_brush = CreateSolidBrush(c.surface_2);
         let p = SelectObject(mem_dc, pill_pen);
         let b = SelectObject(mem_dc, pill_brush);
         RoundRect(
@@ -330,7 +329,7 @@ unsafe fn paint_badge(hdc: windows_sys::Win32::Graphics::Gdi::HDC, state: &Badge
         let mut sav_w: Vec<u16> = sav.encode_utf16().collect();
         let mut sav_rc = pill_rect;
         SelectObject(mem_dc, state.pill_font);
-        SetTextColor(mem_dc, rgb(74, 222, 128));
+        SetTextColor(mem_dc, c.ok);
         DrawTextW(
             mem_dc,
             sav_w.as_mut_ptr(),
@@ -342,11 +341,11 @@ unsafe fn paint_badge(hdc: windows_sys::Win32::Graphics::Gdi::HDC, state: &Badge
 
     if state.can_undo {
         let btn_fill = if state.hover_undo {
-            rgb(62, 42, 39)
+            c.surface_3
         } else {
-            rgb(38, 28, 27)
+            c.surface_2
         };
-        let btn_pen = CreatePen(PS_SOLID, 1, rgb(217, 81, 54));
+        let btn_pen = CreatePen(PS_SOLID, 1, c.accent);
         let btn_brush = CreateSolidBrush(btn_fill);
         let p = SelectObject(mem_dc, btn_pen);
         let b = SelectObject(mem_dc, btn_brush);
@@ -367,7 +366,7 @@ unsafe fn paint_badge(hdc: windows_sys::Win32::Graphics::Gdi::HDC, state: &Badge
         let mut undo_txt: Vec<u16> = "Undo".encode_utf16().collect();
         let mut undo_rc = UNDO_RECT;
         SelectObject(mem_dc, state.title_font);
-        SetTextColor(mem_dc, rgb(255, 255, 255));
+        SetTextColor(mem_dc, c.text);
         DrawTextW(
             mem_dc,
             undo_txt.as_mut_ptr(),
