@@ -17,9 +17,10 @@ Take a screenshot with `Win + Shift + S` or `PrintScreen`, or copy a large block
 
 ## Download
 
-Grab the latest standalone Windows executable directly from GitHub Releases (no installer or runtime required):
+Install via [Shelf](https://github.com/devDocs404/Shelf) or grab the latest Windows release directly from GitHub Releases:
 
-- **Direct Download**: [`Clip-windows-x86_64.exe`](https://github.com/devDocs404/Clip/releases/latest/download/Clip-windows-x86_64.exe)
+- **Windows Setup Installer (recommended)**: [`Clip-v0.2.1-windows-x86_64-setup.exe`](https://github.com/devDocs404/Clip/releases/download/v0.2.1/Clip-v0.2.1-windows-x86_64-setup.exe)
+- **Standalone Portable Executable**: [`Clip-windows-x86_64.exe`](https://github.com/devDocs404/Clip/releases/latest/download/Clip-windows-x86_64.exe)
 - **All Releases & Checksums**: [GitHub Releases](https://github.com/devDocs404/Clip/releases/latest)
 
 ---
