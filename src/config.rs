@@ -58,6 +58,8 @@ pub struct Config {
     pub text_auto_match_window: bool,
     pub active_project_dir: Option<PathBuf>,
     pub recent_project_dirs: Vec<PathBuf>,
+    /// Colors from the suite's shared theme file, if there is one.
+    pub use_suite_theme: bool,
 }
 
 impl Default for Config {
@@ -77,6 +79,7 @@ impl Default for Config {
             text_auto_match_window: true,
             active_project_dir: None,
             recent_project_dirs: Vec::new(),
+            use_suite_theme: true,
         }
     }
 }
@@ -226,6 +229,7 @@ mod tests {
             text_auto_match_window: false,
             active_project_dir: None,
             recent_project_dirs: Vec::new(),
+            use_suite_theme: false,
         };
         for i in 0..7 {
             cfg.set_active_project_dir(PathBuf::from(format!("C:\\proj_{i}")));
@@ -251,6 +255,7 @@ mod tests {
         assert_eq!(loaded.text_min_lines, 5000);
         assert!(!loaded.text_auto_match_window);
         assert_eq!(loaded.recent_project_dirs.len(), 5);
+        assert!(!loaded.use_suite_theme);
 
         let _ = fs::remove_dir_all(&temp_dir);
     }

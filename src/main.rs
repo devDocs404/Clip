@@ -431,6 +431,7 @@ unsafe extern "system" fn main_wnd_proc(
             if !ptr.is_null() {
                 let state = &*ptr;
                 let cfg = state.shared_config.lock().unwrap().clone();
+                theme::set_suite_theme(cfg.use_suite_theme);
                 if let Some(ref tray) = state.tray {
                     tray.sync_state(&cfg, state.last_backup.is_some());
                 }
@@ -458,6 +459,7 @@ fn main() {
     }
 
     let cfg = Config::load();
+    theme::set_suite_theme(cfg.use_suite_theme);
     let shared_config = Arc::new(Mutex::new(cfg.clone()));
     let latest_result = Arc::new(Mutex::new(None));
     let (job_tx, job_rx) = mpsc::channel::<WorkerJob>();

@@ -156,6 +156,7 @@ dependencies = [
  "jpeg-encoder",
  "oxipng",
  "serde",
+ "suite-theme",
  "suite-tokens",
  "toml 0.8.2",
  "tray-icon",
@@ -1260,6 +1261,13 @@ name = "smallvec"
 version = "1.16.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
+
+[[package]]
+name = "suite-theme"
+version = "0.1.0"
+dependencies = [
+ "suite-tokens",
+]
 
 [[package]]
 name = "suite-tokens"

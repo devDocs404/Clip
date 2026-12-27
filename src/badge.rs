@@ -172,6 +172,8 @@ impl CornerBadge {
                 state.detail = detail.to_string();
                 state.savings = savings.map(ToString::to_string);
                 state.can_undo = can_undo;
+                // The badge never takes the focus, so look for a new theme as it appears.
+                crate::theme::refresh();
                 state.hover_undo = false;
             }
 

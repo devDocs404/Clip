@@ -21,7 +21,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     AdjustWindowRectEx, CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect,
     GetSystemMetrics, GetWindowLongPtrW, LoadCursorW, LoadImageW, PostMessageW, RegisterClassW,
     SendMessageW, SetCursor, SetForegroundWindow, SetWindowLongPtrW, ShowWindow, CREATESTRUCTW,
-    GWLP_USERDATA, HICON, ICON_BIG, ICON_SMALL, IDC_ARROW, IDC_HAND, IMAGE_ICON, LR_DEFAULTSIZE,
+    GWLP_USERDATA, WM_ACTIVATE, HICON, ICON_BIG, ICON_SMALL, IDC_ARROW, IDC_HAND, IMAGE_ICON, LR_DEFAULTSIZE,
     SM_CXSCREEN, SM_CYSCREEN, SW_SHOW, WM_CREATE, WM_DESTROY, WM_ERASEBKGND, WM_LBUTTONDOWN,
     WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCCREATE, WM_PAINT, WM_SETCURSOR, WM_SETICON, WNDCLASSW,
     WS_CAPTION, WS_OVERLAPPED, WS_SYSMENU, WS_VISIBLE,
@@ -36,7 +36,7 @@ const DWMSBT_MAINWINDOW: u32 = 2;
 const WM_MOUSELEAVE: u32 = 0x02A3;
 
 const LOGICAL_W: i32 = 430;
-const LOGICAL_H: i32 = 510;
+const LOGICAL_H: i32 = 544;
 const TAB_Y_OFFSET: i32 = 38;
 
 use crate::theme::ClipColors;
@@ -74,6 +74,7 @@ enum HitZone {
     ToggleEnabled,
     ToggleBadge,
     ToggleAutostart,
+    ToggleSuiteTheme,
     // Text tab
     ToggleTextEnabled,
     ToggleAutoMatch,
@@ -164,9 +165,9 @@ impl SettingsUiState {
         let common: &[(HitZone, RECT)] = &[
             (HitZone::TabImages, self.rect(20, 64, 211, 94)),
             (HitZone::TabText, self.rect(219, 64, 410, 94)),
-            (HitZone::BtnFolder, self.rect(20, 458, 142, 492)),
-            (HitZone::BtnCancel, self.rect(240, 458, 320, 492)),
-            (HitZone::BtnSave, self.rect(330, 458, 410, 492)),
+            (HitZone::BtnFolder, self.rect(20, 492, 142, 526)),
+            (HitZone::BtnCancel, self.rect(240, 492, 320, 526)),
+            (HitZone::BtnSave, self.rect(330, 492, 410, 526)),
         ];
         for (zone, rc) in common {
             if pt_in_rect(rc, x, y) {
@@ -187,6 +188,7 @@ impl SettingsUiState {
                     (HitZone::ToggleEnabled, self.rect(348, 304 + y0, 396, 332 + y0)),
                     (HitZone::ToggleBadge, self.rect(348, 338 + y0, 396, 366 + y0)),
                     (HitZone::ToggleAutostart, self.rect(348, 372 + y0, 396, 400 + y0)),
+                    (HitZone::ToggleSuiteTheme, self.rect(348, 406 + y0, 396, 434 + y0)),
                 ];
                 for (zone, rc) in zones {
                     if pt_in_rect(rc, x, y) {
@@ -798,7 +800,7 @@ unsafe fn paint_images_tab(
     // Card 3: Behavior
     draw_round_box(
         mem_dc,
-        &state.rect(20, 298 + y0, 410, 408 + y0),
+        &state.rect(20, 298 + y0, 410, 442 + y0),
         r_card,
         c.surface,
         c.border,
@@ -824,6 +826,13 @@ unsafe fn paint_images_tab(
             state.rect(348, 372 + y0, 396, 400 + y0),
             state.draft.start_with_windows,
             HitZone::ToggleAutostart,
+        ),
+        (
+            "Use suite theme",
+            state.rect(36, 406 + y0, 340, 434 + y0),
+            state.rect(348, 406 + y0, 396, 434 + y0),
+            state.draft.use_suite_theme,
+            HitZone::ToggleSuiteTheme,
         ),
     ];
     for (label, text_rc, sw_rc, on, zone) in toggles {
@@ -1157,7 +1166,7 @@ unsafe fn paint_settings(hwnd: HWND, hdc: HDC, state: &SettingsUiState) {
     // Footer buttons
     draw_segment(
         mem_dc,
-        state.rect(20, 458, 142, 492),
+        state.rect(20, 492, 142, 526),
         "Output folder",
         false,
         state.hover == HitZone::BtnFolder,
@@ -1167,7 +1176,7 @@ unsafe fn paint_settings(hwnd: HWND, hdc: HDC, state: &SettingsUiState) {
     );
     draw_segment(
         mem_dc,
-        state.rect(240, 458, 320, 492),
+        state.rect(240, 492, 320, 526),
         "Cancel",
         false,
         state.hover == HitZone::BtnCancel,
@@ -1175,7 +1184,7 @@ unsafe fn paint_settings(hwnd: HWND, hdc: HDC, state: &SettingsUiState) {
         state.font_body,
         &c,
     );
-    let save_rc = state.rect(330, 458, 410, 492);
+    let save_rc = state.rect(330, 492, 410, 526);
     let save_fill = if state.hover == HitZone::BtnSave {
         c.accent_hover
     } else {
@@ -1222,6 +1231,13 @@ unsafe extern "system" fn settings_wnd_proc(
             0
         }
         WM_ERASEBKGND => 1,
+        // The theme file may have been edited while another window had the focus.
+        WM_ACTIVATE => {
+            if wparam & 0xFFFF != 0 && crate::theme::refresh() {
+                InvalidateRect(hwnd, null(), 0);
+            }
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
         WM_MOUSEMOVE => {
             let x = (lparam & 0xFFFF) as i16 as i32;
             let y = ((lparam >> 16) & 0xFFFF) as i16 as i32;
@@ -1366,6 +1382,10 @@ unsafe extern "system" fn settings_wnd_proc(
                     }
                     HitZone::ToggleAutostart => {
                         state.draft.start_with_windows = !state.draft.start_with_windows;
+                        InvalidateRect(hwnd, null(), 0);
+                    }
+                    HitZone::ToggleSuiteTheme => {
+                        state.draft.use_suite_theme = !state.draft.use_suite_theme;
                         InvalidateRect(hwnd, null(), 0);
                     }
                     HitZone::ToggleTextEnabled => {

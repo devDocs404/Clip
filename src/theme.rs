@@ -1,4 +1,6 @@
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
+use std::time::SystemTime;
+use suite_theme::shared;
 use suite_tokens::{palette as suite_palette, to_colorref, App as SuiteApp, Mode as SuiteMode};
 use windows_sys::Win32::Foundation::COLORREF;
 use windows_sys::Win32::Graphics::Gdi::AddFontMemResourceEx;
@@ -43,13 +45,53 @@ pub fn is_light() -> bool {
     rc == 0 && data != 0
 }
 
+/// The suite's shared theme file, its stamp when it was read, and whether to use it.
+struct Suite {
+    on: bool,
+    stamp: Option<(SystemTime, u64)>,
+    file: Option<shared::Shared>,
+}
+
+static SUITE: Mutex<Suite> = Mutex::new(Suite {
+    on: false,
+    stamp: None,
+    file: None,
+});
+
+pub fn set_suite_theme(on: bool) {
+    if let Ok(mut suite) = SUITE.lock() {
+        suite.on = on;
+    }
+    refresh();
+}
+
+/// Reads the theme file again if it, or the setting, changed. True if colors may differ.
+pub fn refresh() -> bool {
+    let Ok(mut suite) = SUITE.lock() else {
+        return false;
+    };
+    let stamp = if suite.on { shared::stamp() } else { None };
+    if stamp == suite.stamp {
+        return false;
+    }
+    suite.stamp = stamp;
+    suite.file = stamp
+        .and_then(|_| shared::load(SuiteApp::Clip))
+        .map(|(file, _)| file);
+    true
+}
+
 pub fn colors() -> ClipColors {
     let mode = if is_light() {
         SuiteMode::Light
     } else {
         SuiteMode::Dark
     };
-    let p = suite_palette(SuiteApp::Clip, mode);
+    let file = SUITE
+        .lock()
+        .ok()
+        .and_then(|s| s.file.as_ref().map(|f| f.palette(SuiteApp::Clip, mode)));
+    let p = file.unwrap_or_else(|| suite_palette(SuiteApp::Clip, mode));
     ClipColors {
         bg: to_colorref(p.bg),
         surface: to_colorref(p.surface),
