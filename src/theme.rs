@@ -81,6 +81,11 @@ pub fn refresh() -> bool {
     true
 }
 
+/// True if the shared theme file decides the colors.
+pub fn from_suite() -> bool {
+    SUITE.lock().is_ok_and(|s| s.file.is_some())
+}
+
 pub fn colors() -> ClipColors {
     let mode = if is_light() {
         SuiteMode::Light

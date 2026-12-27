@@ -30,7 +30,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
 const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
 const DWMWA_BORDER_COLOR: u32 = 34;
+const DWMWA_CAPTION_COLOR: u32 = 35;
 const DWMWA_SYSTEMBACKDROP_TYPE: u32 = 38;
+const DWMWA_COLOR_DEFAULT: COLORREF = 0xFFFF_FFFF;
 const DWMWCP_ROUND: u32 = 2;
 const DWMSBT_MAINWINDOW: u32 = 2;
 const WM_MOUSELEAVE: u32 = 0x02A3;
@@ -256,6 +258,27 @@ impl SettingsUiState {
     }
 }
 
+/// The border, and with a shared theme the title bar, in the theme's colors.
+unsafe fn color_frame(hwnd: HWND) {
+    let c = crate::theme::colors();
+    let caption = if crate::theme::from_suite() {
+        c.bg
+    } else {
+        DWMWA_COLOR_DEFAULT
+    };
+    for (attribute, color) in [
+        (DWMWA_BORDER_COLOR, c.border_strong),
+        (DWMWA_CAPTION_COLOR, caption),
+    ] {
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            attribute,
+            &color as *const COLORREF as *const core::ffi::c_void,
+            std::mem::size_of::<COLORREF>() as u32,
+        );
+    }
+}
+
 pub fn open_settings_window(
     main_hwnd: HWND,
     shared_config: Arc<Mutex<Config>>,
@@ -393,13 +416,7 @@ pub fn open_settings_window(
             &corner_pref as *const u32 as *const core::ffi::c_void,
             std::mem::size_of::<u32>() as u32,
         );
-        let border: COLORREF = crate::theme::colors().border_strong;
-        let _ = DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_BORDER_COLOR,
-            &border as *const COLORREF as *const core::ffi::c_void,
-            std::mem::size_of::<COLORREF>() as u32,
-        );
+        color_frame(hwnd);
         let backdrop: u32 = DWMSBT_MAINWINDOW;
         let _ = DwmSetWindowAttribute(
             hwnd,
@@ -1234,6 +1251,7 @@ unsafe extern "system" fn settings_wnd_proc(
         // The theme file may have been edited while another window had the focus.
         WM_ACTIVATE => {
             if wparam & 0xFFFF != 0 && crate::theme::refresh() {
+                color_frame(hwnd);
                 InvalidateRect(hwnd, null(), 0);
             }
             DefWindowProcW(hwnd, msg, wparam, lparam)
