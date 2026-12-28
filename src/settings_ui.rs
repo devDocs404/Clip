@@ -1144,7 +1144,12 @@ unsafe fn paint_settings(hwnd: HWND, hdc: HDC, state: &SettingsUiState) {
     draw_round_box(mem_dc, &ver_rc, r_pill, c.surface_2, c.border);
     draw_text_str(
         mem_dc,
-        "v0.2",
+        concat!(
+            "v",
+            env!("CARGO_PKG_VERSION_MAJOR"),
+            ".",
+            env!("CARGO_PKG_VERSION_MINOR")
+        ),
         ver_rc,
         c.signal_text,
         state.font_small,
